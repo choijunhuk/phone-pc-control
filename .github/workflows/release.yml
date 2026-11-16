@@ -1,0 +1,116 @@
+name: Prerelease
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Host self-tests
+        shell: bash
+        run: sh host/build.sh --self-test
+      - name: macOS distributable
+        if: runner.os == 'macOS'
+        run: sh tools/package-host.sh
+      - name: Windows distributable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/package-host.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-host-${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check Android signing credentials
+        id: signing
+        env:
+          KEYSTORE: ${{ secrets.PHONEPC_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PHONEPC_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PHONEPC_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PHONEPC_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Android signed release skipped: configure all PHONEPC signing secrets.'
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build signed Android release
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: android
+        env:
+          PHONEPC_KEYSTORE_BASE64: ${{ secrets.PHONEPC_KEYSTORE_BASE64 }}
+          PHONEPC_KEYSTORE_PASSWORD: ${{ secrets.PHONEPC_KEYSTORE_PASSWORD }}
+          PHONEPC_KEY_ALIAS: ${{ secrets.PHONEPC_KEY_ALIAS }}
+          PHONEPC_KEY_PASSWORD: ${{ secrets.PHONEPC_KEY_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/phonepc-release.jks"
+          printf '%s' "$PHONEPC_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset PHONEPC_KEYSTORE_BASE64
+          export PHONEPC_KEYSTORE_PATH="$keystore"
+          ./gradlew :app:assembleRelease :app:protocolSelfTest :app:lintRelease
+          apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
+          test -n "$apksigner"
+          "$apksigner" verify --verbose app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          name: release-android-signed
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+  publish:
+    needs: [host, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Publish prerelease assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --prerelease --generate-notes --verify-tag
+          fi

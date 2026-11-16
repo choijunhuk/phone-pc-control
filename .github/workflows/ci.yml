@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Host self-tests
+        shell: bash
+        run: sh host/build.sh --self-test
+      - name: macOS distributable
+        if: runner.os == 'macOS'
+        run: sh tools/package-host.sh
+      - name: Windows distributable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/package-host.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build, test, and lint Android
+        working-directory: android
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-evaluation
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  android-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build host and Android
+        run: |
+          sh host/build.sh
+          cd android
+          ./gradlew :app:assembleDebug
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real APK to loopback HTTPS fixture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            ADB=adb python3 integration/smoke_android.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-integration-screenshots
+          path: dist/smoke/

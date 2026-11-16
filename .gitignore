@@ -1,0 +1,17 @@
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# Generated builds, local SDK paths, and device credentials.
+**/build/
+**/.gradle/
+**/local.properties
+/dist/
+/.omx/state/
+/.omx/logs/
+/.impeccable/
+*.jks
+*.p12
+*.keystore
+*.env
+.DS_Store
+__pycache__/

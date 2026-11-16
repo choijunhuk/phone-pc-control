@@ -1,0 +1,31 @@
+# 검증 기록 — 0.1.0-alpha.1
+
+완료 증거와 계획/미실시를 구분한다. 현재는 개발 알파이며 전체 통합 제품 완료를 뜻하지 않는다.
+
+| 검사 | 상태 | 증거/범위 |
+| --- | --- | --- |
+| Java 호스트 컴파일·loopback HTTPS self-test | PASS | `./host/build.sh --self-test`: 등록, TLS pin, 인증, 입력 검증, lease, 차단, 자격정보·설정 저장, 인증서 재설정 |
+| Android Debug 빌드·lint | PASS | `:app:assembleDebug :app:lintDebug` |
+| Android 순수 Java 프로토콜 테스트 | PASS | `:app:protocolSelfTest`: 주소/지문/터치 좌표·상대 이동 값 |
+| Android APK → HTTPS 호스트 통합 | PASS | API36 ARM64 에뮬레이터: 등록·화면 수신·클릭·허용 실행·설정·연결 해제·저장 정보 재접속. 테스트용 Desktop 구현 사용 |
+| macOS 호스트 DMG 생성 | PASS | jpackage로 Java/keytool 포함, hdiutil verify VALID. 최종 바이너리는 릴리스 태그와 CI에서 재생성 |
+| Android signed Release 빌드·검사 | PENDING | 최종 검증 후 갱신 |
+| GitHub Actions Mac·Windows·Android | PENDING | 푸시 후 실행 결과로 갱신 |
+| 실제 PC 캡처·키/한글 입력 | NOT_RUN | 에뮬레이터 통합의 테스트 대역은 실제 AWT 권한·캡처를 증명하지 않음 |
+| 실제 Galaxy/Android 휴대폰 | NOT_RUN | 연결된 실물 기기 없음 |
+| 실제 Windows 설치/실행 | NOT_RUN | CI 빌드·headless 통과와 Windows 데스크톱 수락은 구분 |
+| Sunshine/Moonlight 게임·오디오·패드 | NOT_RUN | 앱에는 동반 앱 실행/설치 안내만 통합 |
+| DeskPad/VDD 확장 화면 전체 경로 | NOT_RUN | 가상 모니터 생성은 외부 도구가 제공 |
+| 외부 사설망·Wi-Fi/LTE 전환 | NOT_RUN | 설치 경로 안내, 네트워크 검증 별도 |
+
+## 알려진 제약
+
+기본 화면은 순차 JPEG 요청이며 2/4/8fps 설정은 요청 목표값이다. 네트워크·캡처 지연을 포함한 실제 갱신률이나 입력 지연을 보장하지 않는다. 게임용 고속 영상은 동반 앱 경로로 분리했다.
+
+문자 전송은 PC 클립보드에 임시로 텍스트를 넣고 붙여넣는다. 기존 텍스트는 가능한 경우 복구하되, 텍스트 외 데이터가 있으면 덮어쓰지 않고 거절한다. 붙여넣기가 막힌 터미널·보안 화면에서 동작을 보장하지 않는다.
+
+macOS 화면 기록/손쉬운 사용 권한, Windows UAC 보안 데스크톱, 잠금 화면, 관리자 창은 플랫폼 제약이다. 캡처 권한이 없을 때 OS가 검은 화면을 반환하면 자동 판별이 불완전할 수 있다.
+
+TLS SAN은 첫 호스트 실행 시 주소로 생성한다. 주소가 바뀌면 호스트의 인증서 재설정 → 앱 재시작 → 새 지문 확인 및 재등록 절차를 거친다. 재설정은 기존 자격정보를 보호된 백업에 보관하고 활성 등록을 초기화한다.
+
+앱 서명 키는 저장소 밖에서 생성·보관하며 GitHub의 암호화된 저장소 secrets로 릴리스 빌드에 전달한다. 개인 키·비밀번호는 저장소에 커밋하지 않는다. Apple Developer ID 공증/Windows Authenticode 서명은 수행하지 않았다.

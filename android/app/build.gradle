@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.phonepc.control'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.phonepc.control'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0-alpha.1'
+    }
+    def keystorePath = System.getenv('PHONEPC_KEYSTORE_PATH') ?: System.getenv('PHONEPC_KEYSTORE_FILE')
+    if (keystorePath && ['PHONEPC_KEYSTORE_PASSWORD', 'PHONEPC_KEY_ALIAS', 'PHONEPC_KEY_PASSWORD'].every { System.getenv(it) }) {
+        signingConfigs {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('PHONEPC_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PHONEPC_KEY_ALIAS')
+                keyPassword System.getenv('PHONEPC_KEY_PASSWORD')
+            }
+        }
+        buildTypes { release { signingConfig signingConfigs.release } }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError true }
+}
+
+tasks.register('compileProtocolSelfTest', JavaCompile) {
+    source files('src/main/java/com/phonepc/control/Host.java',
+            'src/main/java/com/phonepc/control/TouchMath.java', '../tests/ProtocolSelfTest.java')
+    destinationDirectory = layout.buildDirectory.dir('protocol-self-test')
+    classpath = files()
+    options.release = 17
+}
+tasks.register('protocolSelfTest', JavaExec) {
+    dependsOn 'compileProtocolSelfTest'
+    classpath = files(layout.buildDirectory.dir('protocol-self-test'))
+    mainClass = 'com.phonepc.control.ProtocolSelfTest'
+}
+tasks.configureEach { if (name == 'testDebugUnitTest' || name == 'testReleaseUnitTest') dependsOn 'protocolSelfTest' }
