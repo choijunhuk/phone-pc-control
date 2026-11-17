@@ -47,7 +47,7 @@ final class HostServer implements AutoCloseable {
         inputEnabled = store.permission("input");
         launchEnabled = store.permission("launch");
         System.setProperty("sun.net.httpserver.maxReqTime", "15");
-        System.setProperty("sun.net.httpserver.maxRspTime", "30");
+        System.setProperty("sun.net.httpserver.maxRspTime", "75");
         System.setProperty("sun.net.httpserver.idleInterval", "5");
         server = HttpsServer.create(address, 16);
         server.setHttpsConfigurator(new HttpsConfigurator(store.ssl()));
@@ -78,7 +78,7 @@ final class HostServer implements AutoCloseable {
     synchronized void setInputEnabled(boolean enabled) throws Exception {
         store.setPermission("input", enabled);
         inputEnabled = enabled;
-        if (!enabled) releaseController();
+        if (!enabled) { desktop.release(); heldButtons.clear(); heldExpires = 0; }
     }
     synchronized void setLaunchEnabled(boolean enabled) throws Exception {
         store.setPermission("launch", enabled);
@@ -233,6 +233,8 @@ final class HostServer implements AutoCloseable {
                 if (heldButtons.isEmpty()) heldExpires = 0;
             }
             if (type.equals("release")) { heldButtons.clear(); heldExpires = 0; }
+            if ((type.equals("move") || type.equals("relative")) && !heldButtons.isEmpty())
+                heldExpires = System.currentTimeMillis() + 5_000;
         }
         json(exchange, 200, Map.of("ok", true));
     }
@@ -311,6 +313,8 @@ final class HostServer implements AutoCloseable {
         try (var out = e.getResponseBody()) { out.write(bytes); }
     }
     private static void error(HttpExchange e, int status, String message) {
+        // A rejected request may leave an unread body; never reuse that HTTPS connection.
+        e.getResponseHeaders().set("Connection", "close");
         try { json(e, status, Map.of("error", message)); } catch (Exception ignored) {}
     }
     private static final class HttpError extends RuntimeException {

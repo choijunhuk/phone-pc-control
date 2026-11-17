@@ -34,6 +34,7 @@ final class HostStore {
     private final Properties settings = new Properties();
     private SSLContext ssl;
     private String fingerprint;
+    private X509Certificate certificate;
 
     HostStore(Path dir) throws Exception {
         this.dir = dir;
@@ -63,7 +64,7 @@ final class HostStore {
                 privateFile(secret, false);
                 Path keytool = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").toLowerCase().contains("win") ? "keytool.exe" : "keytool");
                 ProcessBuilder builder = new ProcessBuilder(keytool.toString(), "-genkeypair", "-alias", "phonepc",
-                        "-keyalg", "RSA", "-keysize", "3072", "-validity", "3650", "-storetype", "PKCS12",
+                        "-keyalg", "RSA", "-keysize", "3072", "-validity", "3650", "-startdate", "-1d", "-storetype", "PKCS12",
                         "-keystore", key.toString(), "-storepass:env", "PHONEPC_IDENTITY_PASSWORD", "-keypass:env", "PHONEPC_IDENTITY_PASSWORD",
                         "-dname", "CN=Phone PC Control Host", "-ext", san()).redirectErrorStream(true);
                 builder.environment().put("PHONEPC_IDENTITY_PASSWORD", pass);
@@ -84,6 +85,7 @@ final class HostStore {
         try (InputStream in = Files.newInputStream(key)) { ks.load(in, pass); }
         X509Certificate cert = (X509Certificate) ks.getCertificate("phonepc");
         if (cert == null) throw new IllegalStateException("Missing host certificate");
+        certificate = cert;
         fingerprint = hex(MessageDigest.getInstance("SHA-256").digest(cert.getEncoded())).toUpperCase();
         KeyManagerFactory km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         km.init(ks, pass);
@@ -93,6 +95,7 @@ final class HostStore {
     }
 
     SSLContext ssl() { return ssl; }
+    X509Certificate certificate() { return certificate; }
     String fingerprint() { return fingerprint; }
     synchronized String add(String name) throws Exception {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random(32));

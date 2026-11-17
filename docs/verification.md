@@ -11,7 +11,8 @@
 | macOS 호스트 DMG 생성 | PASS | jpackage로 Java/keytool 포함, hdiutil verify VALID. 최종 바이너리는 릴리스 태그와 CI에서 재생성 |
 | Android signed Release 빌드·검사 | PENDING | 최종 검증 후 갱신 |
 | GitHub Actions Mac·Windows·Android | PENDING | 푸시 후 실행 결과로 갱신 |
-| 실제 PC 캡처·키/한글 입력 | NOT_RUN | 에뮬레이터 통합의 테스트 대역은 실제 AWT 권한·캡처를 증명하지 않음 |
+| 실제 Mac 화면 캡처 | PASS | `integration/NativeCaptureSmoke.java`: 실제 Swing 테스트 창이 AWT JPEG에 포함됨 확인. 이미지 저장·키/마우스 입력 없음 |
+| 실제 PC 키/한글 입력 | NOT_RUN | 입력·클립보드·권한 조합은 실물 데스크톱에서 별도 검증 필요 |
 | 실제 Galaxy/Android 휴대폰 | NOT_RUN | 연결된 실물 기기 없음 |
 | 실제 Windows 설치/실행 | NOT_RUN | CI 빌드·headless 통과와 Windows 데스크톱 수락은 구분 |
 | Sunshine/Moonlight 게임·오디오·패드 | NOT_RUN | 앱에는 동반 앱 실행/설치 안내만 통합 |

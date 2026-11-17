@@ -98,6 +98,12 @@ with tempfile.TemporaryDirectory(prefix='phonepc-e2e-') as tmp:
         wait_for(lambda: find('연결 해제') is not None, 'pair/connect failed', 30)
         wait_for(lambda: any(n.get('text', '').startswith('연결됨') for n in nodes()), 'frame did not render')
         screenshot('connected.png')
+        adb('shell','settings','put','system','accelerometer_rotation','0')
+        adb('shell','settings','put','system','user_rotation','1')
+        wait_for(lambda: find('연결 해제') is not None, 'landscape controls missing')
+        screenshot('landscape.png')
+        adb('shell','settings','put','system','user_rotation','0')
+        wait_for(lambda: find('연결 해제') is not None, 'portrait controls missing')
         image = find('PC 원격 화면. 터치패드 모드에서 이동하고 탭하여 클릭합니다.')
         assert image is not None, 'remote image missing'
         x1,y1,x2,y2 = map(int,re.findall(r'\d+',image.get('bounds')))
@@ -105,7 +111,7 @@ with tempfile.TemporaryDirectory(prefix='phonepc-e2e-') as tmp:
         adb('shell','input','swipe',str(x),str(y),str(x+80),str(y+40),'300')
         wait_for(lambda: (Path(tmp)/'input-received').exists() and 'relative' in (Path(tmp)/'input-received').read_text(), 'relative touchpad movement not delivered')
         tool('왼쪽 클릭')
-        wait_for(lambda: (Path(tmp) / 'input-received').exists(), 'input not delivered')
+        wait_for(lambda: (Path(tmp) / 'input-received').exists() and 'click' in (Path(tmp) / 'input-received').read_text(), 'click not delivered')
         assert 'click' in (Path(tmp) / 'input-received').read_text()
         tool('PC 앱 실행')
         tap('통합 테스트 실행')
@@ -121,7 +127,10 @@ with tempfile.TemporaryDirectory(prefix='phonepc-e2e-') as tmp:
                 adb('shell', 'input', 'keyevent', '4')
         tool('설정')
         screenshot('settings.png')
+        # Settings stops screen polling; return must reacquire the expired controller lease.
+        time.sleep(5.5)
         tap('원격 화면으로')
+        wait_for(lambda: any(n.get('text', '').startswith('연결됨') for n in nodes()), 'settings return did not reacquire lease')
         tap('연결 해제')
         wait_for(lambda: find('내 컴퓨터') is not None, 'disconnect did not return home')
         assert (Path(tmp) / 'released').exists(), 'host did not release input'
@@ -134,6 +143,7 @@ with tempfile.TemporaryDirectory(prefix='phonepc-e2e-') as tmp:
         (ARTIFACTS / 'failure.xml').write_text(adb('shell', 'cat', '/sdcard/phonepc-smoke.xml'))
         raise
     finally:
+        adb('shell','settings','put','system','user_rotation','0')
         fixture.terminate()
         try:
             fixture.wait(timeout=5)

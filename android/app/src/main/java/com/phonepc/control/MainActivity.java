@@ -405,7 +405,7 @@ public final class MainActivity extends Activity {
         JSONObject cap = info == null ? null : info.optJSONObject("capabilities");
         note(content, "지원 상태: 화면 " + support(cap,"screen") + " · 입력 " + support(cap,"input") + " · 앱 실행 " + support(cap,"launch"));
         note(content, "앱 자체는 오디오 전달 · 게임패드 · 가상 화면 생성 · 별도 터미널을 지원하지 않습니다. PC에 이미 추가된 가상 모니터는 화면 목록 새로고침 후 볼 수 있습니다. Claude Code는 PC에 등록된 터미널 실행 항목을 통해 원격 화면에서 사용할 수 있습니다.");
-        addButton(content, connected ? "원격 화면으로" : "뒤로", () -> { if (connected) connected(generation.get()); else home(); });
+        addButton(content, connected ? "원격 화면으로" : "뒤로", () -> { if (connected) refreshInfo(); else home(); });
     }
     private String support(JSONObject cap, String key) { return cap == null ? "연결 후 확인" : cap.optBoolean(key, false) ? "가능" : "PC에서 비활성"; }
 

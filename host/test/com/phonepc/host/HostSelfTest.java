@@ -2,10 +2,10 @@ package com.phonepc.host;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,23 +41,30 @@ public final class HostSelfTest {
         };
         SSLContext ssl = SSLContext.getInstance("TLS");
         ssl.init(null, new TrustManager[]{pin}, new java.security.SecureRandom());
-        return HttpClient.newBuilder().sslContext(ssl).followRedirects(HttpClient.Redirect.NEVER).build();
+        return HttpClient.newBuilder().sslContext(ssl).version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(HttpClient.Redirect.NEVER).build();
     }
     private static HttpResponse<String> send(HttpClient client, String root, String method, String path, String body, String token) throws Exception {
-        var b = HttpRequest.newBuilder(URI.create(root + path)).timeout(java.time.Duration.ofSeconds(8));
+        var b = HttpRequest.newBuilder(URI.create(root + path)).timeout(java.time.Duration.ofSeconds(path.equals("/v1/pair") ? 70 : 8));
         if (token != null) b.header("Authorization", "Bearer " + token);
         if (method.equals("POST")) b.header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8").POST(HttpRequest.BodyPublishers.ofString(body));
         else b.GET();
-        return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        try { return client.send(b.build(), HttpResponse.BodyHandlers.ofString()); }
+        catch (HttpTimeoutException e) { throw new AssertionError("Timed out on " + method + " " + path, e); }
     }
     private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
     private static void status(HttpResponse<?> response, int expected) { check(response.statusCode() == expected, "Expected " + expected + ", got " + response.statusCode() + ": " + response.body()); }
     public static void main(String[] args) throws Exception {
         Path temp = Files.createTempDirectory("phone-pc-host-test-");
         FakeDesktop desktop = new FakeDesktop();
+        java.util.concurrent.atomic.AtomicLong approvalDelay = new java.util.concurrent.atomic.AtomicLong();
         try {
             HostStore store = new HostStore(temp);
-            HostServer host = new HostServer(new InetSocketAddress("127.0.0.1", 0), store, desktop, (name, remote) -> true);
+            store.certificate().checkValidity(new java.util.Date(System.currentTimeMillis() - 60_000));
+            HostServer host = new HostServer(new InetSocketAddress("127.0.0.1", 0), store, desktop, (name, remote) -> {
+                try { Thread.sleep(approvalDelay.get()); return true; }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+            });
             try (host) {
                 host.start();
                 String root = "https://127.0.0.1:" + host.port();
@@ -82,7 +89,11 @@ public final class HostSelfTest {
                 status(send(client, root, "POST", "/v1/input", "type=button&button=right&down=true", token), 200);
                 status(send(client, root, "POST", "/v1/input", "type=button&button=right&down=false", token), 200);
                 int beforeExpiry = desktop.releases;
-                Thread.sleep(5_300);
+                Thread.sleep(3_000);
+                status(send(client, root, "POST", "/v1/input", "type=move&display=0&x=0.5&y=0.5", token), 200);
+                Thread.sleep(3_000);
+                check(desktop.releases == beforeExpiry, "Active drag expired before idle timeout");
+                Thread.sleep(2_300);
                 check(desktop.releases > beforeExpiry, "Held left button must expire after right button is released");
                 status(send(client, root, "GET", "/v1/info", "", token), 200);
                 status(send(client, root, "POST", "/v1/launch", "id=../../bin/sh", token), 400);
@@ -95,11 +106,18 @@ public final class HostSelfTest {
                 status(send(client, root, "POST", "/v1/input", "type=release&extra=1", token), 400);
                 status(send(client, root, "POST", "/v1/input", "type=text&text=" + "a".repeat(17_000), token), 413);
                 host.setInputEnabled(false);
+                status(send(client, root, "GET", "/v1/frame?display=0&width=320", "", token), 200);
                 status(send(client, root, "GET", "/v1/info", "", token), 200);
                 status(send(client, root, "POST", "/v1/input", "type=release", token), 403);
                 check(desktop.releases > 0, "Disable must release input");
                 host.setInputEnabled(true);
-                String second = store.add("Other");
+                approvalDelay.set(31_000);
+                String nextCode = host.rotateCode();
+                var slowPair = send(client, root, "POST", "/v1/pair", "code=" + nextCode + "&name=Other", null);
+                status(slowPair, 200);
+                String second = slowPair.body().split("\"token\":\"")[1].split("\"")[0];
+                approvalDelay.set(0);
+                status(send(client, root, "GET", "/v1/info", "", token), 200);
                 status(send(client, root, "GET", "/v1/info", "", second), 409);
                 status(send(client, root, "POST", "/v1/disconnect", "", token), 200);
                 status(send(client, root, "GET", "/v1/info", "", second), 200);
@@ -122,7 +140,7 @@ public final class HostSelfTest {
             check(!reset.fingerprint().equals(store.fingerprint()), "Reset reused previous identity");
             check(reset.devices().isEmpty(), "Reset kept paired credentials");
             check(!reset.permission("launch"), "Reset lost authority setting");
-            System.out.println("HostSelfTest PASS: loopback TLS, pairing, auth, lease, validation, input release, revoke, persisted switches, identity reset");
+            System.out.println("HostSelfTest PASS: loopback TLS, delayed approval, auth, lease, validation, input release, revoke, persisted switches, identity reset");
         } finally {
             try (var files = Files.walk(temp)) { files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignored) {} }); }
         }
