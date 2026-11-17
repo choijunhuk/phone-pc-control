@@ -70,6 +70,27 @@ def screenshot(name):
         subprocess.run([ADB, 'exec-out', 'screencap', '-p'], stdout=output, check=True)
 
 
+startup_dismissals = 0
+
+
+def home_ready():
+    global startup_dismissals
+    current = nodes()
+    labels = {n.get('text', '') for n in current}
+    # Fresh CI emulators can show a launcher ANR over an otherwise healthy app.
+    # Never dismiss this app's ANR: that must fail the smoke test.
+    if startup_dismissals < 2 and "Quickstep isn't responding" in labels:
+        close = next((n for n in current if n.get('text') == 'Close app'), None)
+        if close is not None:
+            screenshot('emulator-launcher-anr.png')
+            tap_node(close)
+            startup_dismissals += 1
+            adb('shell', 'am', 'start', '-n', 'com.phonepc.control/.MainActivity')
+            print('Dismissed emulator Quickstep launcher ANR; application acceptance still required', flush=True)
+            return False
+    return '컴퓨터 추가' in labels
+
+
 with tempfile.TemporaryDirectory(prefix='phonepc-e2e-') as tmp:
     classes = ROOT / 'host/build/integration-classes'
     classes.mkdir(parents=True, exist_ok=True)
@@ -81,9 +102,11 @@ with tempfile.TemporaryDirectory(prefix='phonepc-e2e-') as tmp:
         wait_for(pairing.exists, 'fixture did not start', 30)
         data = dict(line.replace('\\:', ':').split('=', 1) for line in pairing.read_text().splitlines() if line and not line.startswith('#'))
         adb('reverse', 'tcp:18443', 'tcp:18443')
+        adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+        adb('shell', 'wm', 'dismiss-keyguard')
         adb('shell', 'pm', 'clear', 'com.phonepc.control')
         adb('shell', 'am', 'start', '-n', 'com.phonepc.control/.MainActivity')
-        wait_for(lambda: find('컴퓨터 추가') is not None, 'home missing')
+        wait_for(home_ready, 'home missing', 60)
         screenshot('home.png')
         tap('설정')
         tap('원격 화면 캡처 차단')
