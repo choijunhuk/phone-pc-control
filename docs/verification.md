@@ -8,9 +8,9 @@
 | Android Debug 빌드·lint | PASS | `:app:assembleDebug :app:lintDebug` |
 | Android 순수 Java 프로토콜 테스트 | PASS | `:app:protocolSelfTest`: 주소/지문/터치 좌표·상대 이동 값 |
 | Android APK → HTTPS 호스트 통합 | PASS | API36 ARM64 에뮬레이터: 등록·화면 수신·클릭·허용 실행·설정·연결 해제·저장 정보 재접속. 테스트용 Desktop 구현 사용 |
-| macOS 호스트 DMG 생성 | PASS | jpackage로 Java/keytool 포함, hdiutil verify VALID. 최종 바이너리는 릴리스 태그와 CI에서 재생성 |
-| Android signed Release 빌드·검사 | PENDING | 최종 검증 후 갱신 |
-| GitHub Actions Mac·Windows·Android | PENDING | 푸시 후 실행 결과로 갱신 |
+| macOS 호스트 DMG 생성·첫 실행 | PASS | Java/keytool 포함, hdiutil verify VALID. Apple Silicon 새 환경 3회 실행 → 인증서 검증을 켠 HTTPS 요청이 HTTP401 반환 |
+| Android signed Release 빌드·검사 | PASS | 전용 RSA3072 키의 v2 서명 검증; Release APK 새 설치 후 동일 통합 테스트 통과 |
+| GitHub Actions Mac·Windows·Android | PASS | [CI 44030747581](https://github.com/choijunhuk/phone-pc-control/actions/runs/44030747581): Mac·Windows 호스트 테스트/패키징, Android build/lint, x86 API35 에뮬레이터 통합 4 jobs PASS |
 | 실제 Mac 화면 캡처 | PASS | `integration/NativeCaptureSmoke.java`: 실제 Swing 테스트 창이 AWT JPEG에 포함됨 확인. 이미지 저장·키/마우스 입력 없음 |
 | 실제 PC 키/한글 입력 | NOT_RUN | 입력·클립보드·권한 조합은 실물 데스크톱에서 별도 검증 필요 |
 | 실제 Galaxy/Android 휴대폰 | NOT_RUN | 연결된 실물 기기 없음 |
