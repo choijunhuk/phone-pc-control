@@ -12,7 +12,7 @@ Android에서 본인 Mac·Windows PC의 화면을 보고 터치패드·키보드
 | --- | --- |
 | Android 8 이상 | `app-release.apk` (앱 서명, 디버그 아님) |
 | Mac (Apple Silicon) | `PhonePC-v0.1.0-alpha.1-macos.dmg` (Java 포함, Apple 서명·공증 없음) |
-| Windows x64 | `PhonePC-0.1.0-windows.zip` (Java 포함, 코드 서명 없음) |
+| Windows x64 | `PhonePC-v0.1.0-alpha.1-windows.zip` (Java 포함, 코드 서명 없음) |
 
 PC 호스트 실행 → Android 컴퓨터 추가 → PC 주소·인증서 지문·만료 코드 입력 → PC에서 승인 → 연결. 첫 버전은 수동 등록이며 QR은 후속 작업입니다. 자세한 내용은 [설치·연결 안내](docs/installation.md)에 있습니다.
 
